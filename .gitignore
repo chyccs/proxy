@@ -1,0 +1,5 @@
+# Archive files
+nginx-*.tar.gz
+
+# Local cloned modules (since we copy them locally for offline build)
+ngx_http_proxy_connect_module/

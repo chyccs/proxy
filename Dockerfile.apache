@@ -1,0 +1,19 @@
+FROM docker.io/library/httpd:2.4-alpine
+
+# 기본 httpd.conf 설정에서 mod_proxy, mod_proxy_connect, mod_proxy_http 모듈 주석 해제하여 활성화
+RUN sed -i \
+    -e 's/#LoadModule proxy_module/LoadModule proxy_module/' \
+    -e 's/#LoadModule proxy_connect_module/LoadModule proxy_connect_module/' \
+    -e 's/#LoadModule proxy_http_module/LoadModule proxy_http_module/' \
+    /usr/local/apache2/conf/httpd.conf
+
+# 순방향 프록시 및 HTTPS CONNECT 터널링 허용 설정을 파일 하단에 추가
+RUN echo 'ProxyRequests On' >> /usr/local/apache2/conf/httpd.conf && \
+    echo 'ProxyVia On' >> /usr/local/apache2/conf/httpd.conf && \
+    echo 'AllowCONNECT 443 563' >> /usr/local/apache2/conf/httpd.conf && \
+    echo '<Proxy *>' >> /usr/local/apache2/conf/httpd.conf && \
+    echo '    Require all granted' >> /usr/local/apache2/conf/httpd.conf && \
+    echo '</Proxy>' >> /usr/local/apache2/conf/httpd.conf
+
+# 기본 대기 포트를 80에서 8080으로 변경
+RUN sed -i 's/Listen 80/Listen 8080/' /usr/local/apache2/conf/httpd.conf

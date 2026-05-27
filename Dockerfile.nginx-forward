@@ -1,0 +1,85 @@
+# 1단계: 빌드 환경 (공식 Nginx alpine 이미지를 빌더로 사용)
+FROM docker.io/library/nginx:1.26-alpine AS builder
+
+# 빌드할 Nginx 버전 지정
+ARG NGINX_VERSION=1.26.3
+
+# 빌드 도구 및 라이브러리 설치
+RUN apk add --no-cache \
+    gcc \
+    libc-dev \
+    make \
+    openssl-dev \
+    pcre2-dev \
+    zlib-dev \
+    linux-headers \
+    curl \
+    gnupg \
+    libxslt-dev \
+    gd-dev \
+    geoip-dev \
+    patch
+
+# 호스트(로컬)에서 이미 다운로드된 소스와 모듈 복사
+COPY nginx-${NGINX_VERSION}.tar.gz /
+COPY ngx_http_proxy_connect_module /ngx_http_proxy_connect_module
+
+# 소스 압축 해제
+RUN tar -zxf /nginx-${NGINX_VERSION}.tar.gz -C /
+
+# Nginx 소스에 패치 적용
+# 1.25.x 이상 버전 및 최신 개발 버전용 패치 파일 사용
+RUN cd /nginx-${NGINX_VERSION} && \
+    patch -p1 < /ngx_http_proxy_connect_module/patch/proxy_connect_rewrite_102101.patch
+
+# 순정 Nginx와 동일한 컴파일 구성을 직접 기입하여 모듈 추가 컴파일
+RUN cd /nginx-${NGINX_VERSION} && \
+    ./configure \
+        --prefix=/etc/nginx \
+        --sbin-path=/usr/sbin/nginx \
+        --modules-path=/usr/lib/nginx/modules \
+        --conf-path=/etc/nginx/nginx.conf \
+        --error-log-path=/var/log/nginx/error.log \
+        --http-log-path=/var/log/nginx/access.log \
+        --pid-path=/var/run/nginx.pid \
+        --lock-path=/var/run/nginx.lock \
+        --http-client-body-temp-path=/var/cache/nginx/client_temp \
+        --http-proxy-temp-path=/var/cache/nginx/proxy_temp \
+        --http-fastcgi-temp-path=/var/cache/nginx/fastcgi_temp \
+        --http-uwsgi-temp-path=/var/cache/nginx/uwsgi_temp \
+        --http-scgi-temp-path=/var/cache/nginx/scgi_temp \
+        --user=nginx \
+        --group=nginx \
+        --with-compat \
+        --with-file-aio \
+        --with-threads \
+        --with-http_addition_module \
+        --with-http_auth_request_module \
+        --with-http_dav_module \
+        --with-http_flv_module \
+        --with-http_gunzip_module \
+        --with-http_gzip_static_module \
+        --with-http_mp4_module \
+        --with-http_random_index_module \
+        --with-http_realip_module \
+        --with-http_secure_link_module \
+        --with-http_slice_module \
+        --with-http_ssl_module \
+        --with-http_stub_status_module \
+        --with-http_sub_module \
+        --with-http_v2_module \
+        --with-mail \
+        --with-mail_ssl_module \
+        --with-stream \
+        --with-stream_realip_module \
+        --with-stream_ssl_module \
+        --with-stream_ssl_preread_module \
+        --add-module=/ngx_http_proxy_connect_module && \
+    make && \
+    make install
+
+# 2단계: 최종 런타임 환경 (순정 nginx:alpine 기반)
+FROM docker.io/library/nginx:1.26-alpine
+
+# 빌드 단계에서 새로 만들어진 nginx 바이너리 파일만 덮어씀
+COPY --from=builder /usr/sbin/nginx /usr/sbin/nginx

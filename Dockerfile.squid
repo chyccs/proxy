@@ -1,0 +1,15 @@
+FROM docker.io/library/ubuntu:22.04
+
+# 패키지 설치 중 발생하는 대화형 프롬프트 차단
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Squid 설치 및 apt 캐시 정리
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends squid && \
+    rm -rf /var/lib/apt/lists/*
+
+# 기본 Squid 포트 오픈
+EXPOSE 3128
+
+# Squid를 포그라운드로 실행 (-N), 디버그 레벨 1 활성화 (-d 1), 기동 시 DNS 테스트 우회 (-C)
+CMD ["squid", "-NYC"]
